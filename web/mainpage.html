@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Bot</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        .header {
+            background-color: #4a6fa5;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .chat-box {
+            height: 700px;
+            overflow-y: auto;
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 5px;
+            max-width: 80%;
+        }
+        .user-message {
+            background-color: #e3f2fd;
+            margin-left: auto;
+            text-align: right;
+        }
+        .bot-message {
+            background-color: #f5f5f5;
+            margin-right: auto;
+        }
+        
+        .mermaid-diagram, .mermaid {
+            text-align: center;
+            margin: 20px 0;
+            padding: 10px;
+            border-radius: 5px;
+            background-color: white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .mermaid img {
+            max-width: 100%;
+            height: auto;
+            display: inline-block;
+        }
+        
+        .thinking-message {
+            font-style: italic;
+            color: #666;
+        }
+        .input-section {
+            padding: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .input-section input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .input-section select {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: white;
+        }
+        .input-section button {
+            padding: 10px 20px;
+            background-color: #4a6fa5;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .input-section button:hover {
+            background-color: #3a5a80;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Math Bot</h1>
+            <p>Ask me anything about mathematics!</p>
+        </div>
+        
+        <div id="chat-box" class="chat-box">
+            <!-- Messages will appear here -->
+            <div class="message bot-message">Hello! I'm your math assistant. How can I help you today?</div>
+        </div>
+        
+        <div class="input-section">
+            <select id="grade-selector">
+                <option value="grade3" selected>Grade 3</option>
+                <option value="grade5">Grade 5</option>
+            </select>
+            <input type="text" id="user-input" placeholder="Type your math question here..." autocomplete="off">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <!-- Include marked.js for markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Include mermaid.js for diagram rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script>
+        if (typeof mermaid !== 'undefined') {
+            mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
+        }
+    </script>
+
+    <script>
+        function sendMessage() {
+            const input = document.getElementById('user-input');
+            const message = input.value.trim();
+            const gradeSelector = document.getElementById('grade-selector');
+            const selectedGrade = gradeSelector.value;
+            
+            if (message) {
+                // Add user message to chat
+                addMessageToChat(message, 'user');
+                input.value = '';
+                
+                // Show "Thinking..." message
+                addThinkingMessage();
+                
+                // Send to backend and get response
+                fetch('/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: 'message=' + encodeURIComponent(message) + '&grade=' + encodeURIComponent(selectedGrade)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    // Remove "Thinking..." message and add actual response
+                    removeThinkingMessage();
+                    addMessageToChat(data.response, 'bot');
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    // Remove "Thinking..." message and show error
+                    removeThinkingMessage();
+                    addMessageToChat('Sorry, I encountered an error processing your request.', 'bot');
+                });
+            }
+        }
+        
+        function addMessageToChat(message, sender) {
+            const chatBox = document.getElementById('chat-box');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message ' + (sender === 'user' ? 'user-message' : 'bot-message');
+
+            // Extract Mermaid blocks first, replace with placeholders, then parse Markdown
+            const mermaidBlocks = [];
+            const markdownWithPlaceholders = message.replace(/```mermaid[\t ]*\r?\n([\s\S]*?)```/gi, (_, content) => {
+                const index = mermaidBlocks.length;
+                mermaidBlocks.push(content.trim());
+                return `<div class="mermaid-placeholder" data-mermaid-index="${index}"></div>`;
+            });
+
+            const htmlMessage = marked.parse(markdownWithPlaceholders, {
+                gfm: true,
+                breaks: false
+            });
+            messageDiv.innerHTML = htmlMessage;
+
+            // Replace placeholders with actual Mermaid containers
+            mermaidBlocks.forEach((content, index) => {
+                const placeholder = messageDiv.querySelector(`.mermaid-placeholder[data-mermaid-index="${index}"]`);
+                if (!placeholder) return;
+                const diagramContainer = document.createElement('div');
+                diagramContainer.className = 'mermaid';
+                diagramContainer.textContent = content;
+                placeholder.parentElement.replaceChild(diagramContainer, placeholder);
+            });
+
+            chatBox.appendChild(messageDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            setTimeout(() => {
+                renderMermaidDiagrams(messageDiv);
+            }, 100);
+        }
+        
+        function renderMermaidDiagrams(root = document) {
+            if (typeof mermaid === 'undefined') return;
+            const diagrams = root.querySelectorAll('.mermaid');
+            if (diagrams.length === 0) return;
+            mermaid.init(undefined, Array.from(diagrams));
+            setTimeout(() => {
+                diagrams.forEach(container => {
+                    if (container.dataset.pngConverted === 'true') return;
+                    const svgElement = container.querySelector('svg');
+                    if (!svgElement) return;
+                    const svgString = new XMLSerializer().serializeToString(svgElement);
+                    svgToPngDataUrl(svgString)
+                        .then(pngUrl => {
+                            const img = document.createElement('img');
+                            img.src = pngUrl;
+                            img.alt = 'Mermaid diagram';
+                            img.style.maxWidth = '100%';
+                            img.style.height = 'auto';
+                            container.innerHTML = '';
+                            container.appendChild(img);
+                            container.dataset.pngConverted = 'true';
+                        })
+                        .catch(error => {
+                            console.error('Mermaid PNG conversion error:', error);
+                        });
+                });
+            }, 50);
+        }
+        
+        function svgToPngDataUrl(svgString) {
+            return new Promise((resolve, reject) => {
+                const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width || 800;
+                    canvas.height = img.height || 600;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    URL.revokeObjectURL(url);
+                    resolve(canvas.toDataURL('image/png'));
+                };
+                img.onerror = (e) => {
+                    URL.revokeObjectURL(url);
+                    reject(e);
+                };
+                img.src = url;
+            });
+        }
+        
+        function addThinkingMessage() {
+            const chatBox = document.getElementById('chat-box');
+            const thinkingDiv = document.createElement('div');
+            thinkingDiv.id = 'thinking-message';
+            thinkingDiv.className = 'message bot-message thinking-message';
+            thinkingDiv.innerHTML = '<i>Thinking...</i>';
+            chatBox.appendChild(thinkingDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+        
+        function removeThinkingMessage() {
+            const thinkingElement = document.getElementById('thinking-message');
+            if (thinkingElement) {
+                thinkingElement.remove();
+            }
+        }
+        
+        // Allow sending with Enter key
+        document.getElementById('user-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+    
+</body>
+</html>
